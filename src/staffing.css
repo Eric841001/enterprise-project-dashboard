@@ -158,3 +158,9 @@
 .staffing-days strong { font-size: 12px; }
 .staffing-daily { margin-bottom: 20px; }
 .staffing-queue-tabs { flex-wrap: wrap; }
+.estimate-panel { margin: 2rem 0; padding: 1.25rem; border: 1px solid var(--border, #496057); border-radius: 12px; overflow-x: auto; }
+.estimate-panel table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+.estimate-panel th, .estimate-panel td { text-align: left; padding: .6rem; border-bottom: 1px solid var(--border, #496057); vertical-align: top; }
+.estimate-panel form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; margin-top: 1rem; }
+.estimate-panel label { display: grid; gap: .3rem; }
+.estimate-panel input, .estimate-panel select, .estimate-panel textarea { min-width: 0; padding: .5rem; }
