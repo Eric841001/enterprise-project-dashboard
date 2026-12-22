@@ -6,6 +6,7 @@ import { compareDraft, planningMonths, resourceLoad, reviewProjects, seoulToday,
 import { dailyLoad } from './lib/timeline'
 import { evidenceUrl, verificationLabels } from './lib/evidence'
 import './staffing.css'
+import { EstimatedWorkload } from './EstimatedWorkload'
 
 type Period = ReturnType<typeof planningMonths>[number]
 const stateLabels: Record<string, string> = { over: '과할당', unknown: '투입률 확인 필요', tentative: '예정 포함', near: '용량 임박', available: '가용' }
@@ -121,6 +122,7 @@ export function StaffingWorkspace({ resources, projects, year, month, children }
         <div className="staffing-queue">{review[queue].map(p => <Link key={p.id} to={`/projects/${p.id}`}><span><strong>{p.customer}</strong><span>{p.name}</span><small>{statusLabels[p.status] ?? p.status} · {p.manager} · 최근 변경 {p.updatedAt}</small></span><ArrowRight /></Link>)}{!review[queue].length && <div className="staffing-empty"><Check /><p>해당하는 프로젝트가 없습니다.</p></div>}</div>
       </>}
     </div>
+    <EstimatedWorkload resources={resources} projects={projects} year={year} month={month} />
     {detail && <ResourceDetail resource={detail.resource} initialPeriod={detail.period} projects={projects} onClose={closeDetail} onSimulate={period => { setSimulator({ resource: detail.resource, period }); setDetail(null) }} />}
     {simulator && <AllocationSimulation resources={resources} initial={simulator.resource} year={simulator.period.year} month={simulator.period.month} projects={projects} onClose={closeSimulator} />}
   </div>
