@@ -7,6 +7,10 @@ import { dailyLoad } from './lib/timeline'
 import { evidenceUrl, verificationLabels } from './lib/evidence'
 import './staffing.css'
 import { EstimatedWorkload } from './EstimatedWorkload'
+import { supabase } from './lib/supabase'
+import { estimatePercent } from './lib/estimates'
+
+type MatrixEstimate = { resource_id: string; month: string; estimated_hours: number; available_hours: number }
 
 type Period = ReturnType<typeof planningMonths>[number]
 const stateLabels: Record<string, string> = { over: '과할당', unknown: '투입률 확인 필요', tentative: '예정 포함', near: '용량 임박', available: '가용' }
@@ -54,6 +58,20 @@ export function StaffingWorkspace({ resources, projects, year, month, children }
   const [simulator, setSimulator] = useState<{ resource: Resource; period: Period } | null>(null)
   const [queue, setQueue] = useState<'unassigned' | 'stale' | 'unscheduled' | 'overdue' | 'ended'>('unassigned')
   const periods = planningMonths(year, month)
+  const [estimates, setEstimates] = useState<MatrixEstimate[]>([])
+  const [estimateError, setEstimateError] = useState(false)
+  const [estimateVersion, setEstimateVersion] = useState(0)
+  useEffect(() => {
+    let active = true
+    setEstimates([])
+    setEstimateError(false)
+    if (!supabase) return () => { active = false }
+    const end = planningMonths(year, month)[5].key + '-01'
+    void supabase.from('workload_estimates').select('resource_id,month,estimated_hours,available_hours')
+      .gte('month', `${year}-${String(month).padStart(2, '0')}-01`).lte('month', end)
+      .then(result => { if (active) { setEstimateError(!!result.error); setEstimates(result.error ? [] : (result.data ?? []) as MatrixEstimate[]) } })
+    return () => { active = false }
+  }, [year, month, estimateVersion])
   const loads = useMemo(()=>resources.map(resource => {const forecast=planningMonths(year,month).map(period=>{const load=resourceLoad(resource,period.year,period.month,projects),daily=dailyLoad(resource,projects,period.year,period.month);return {period,load,daily,free:load.unknown||daily.unknown?null:Math.max(0,load.capacity-daily.peak)}});return {resource,...forecast[0],forecast}}),[resources,projects,year,month])
   const shown = loads.filter(({ load,daily,free }) => filter === 'all' || (filter === 'free' ? free !== null && free > 0 : filter === 'over' ? daily.peak>load.capacity : load.unknown||daily.unknown)).sort((a,b)=>sort==='load'?b.daily.peak-a.daily.peak||a.resource.name.localeCompare(b.resource.name,'ko'):sort==='capacity'?(b.free??-1)-(a.free??-1)||a.resource.name.localeCompare(b.resource.name,'ko'):a.resource.name.localeCompare(b.resource.name,'ko'))
   const review = reviewProjects(projects)
@@ -96,6 +114,7 @@ export function StaffingWorkspace({ resources, projects, year, month, children }
           <div className="staffing-controls"><label className="staffing-filter">배정 상태 <select aria-label="배정 상태 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">전체 인력</option><option value="over">과할당</option><option value="free">여유 있음</option><option value="unknown">투입률 확인 필요</option></select></label><label className="staffing-filter">정렬 <select aria-label="인력 정렬" value={sort} onChange={e=>update({sort:e.target.value})}><option value="name">이름순</option><option value="load">최대 투입률 높은 순</option><option value="capacity">확인 가능한 여유순</option></select></label><span className="result-count">{shown.length}명 / {resources.length}명</span></div>
         </div>
         <div className="staffing-legend"><span><i className="firm" />확정 배정</span><span><i className="tentative" />제안·협상 포함</span><span><i className="over" />용량 초과</span><span><i className="unknown" />투입률 미입력</span></div>
+        {estimateError && <p role="alert">추정 투입률을 불러오지 못했습니다. 데이터를 새로고침해 주세요.</p>}
         <div className="staffing-table-scroll">
           <table className="staffing-matrix"><caption className="sr-only">인력별 6개월 투입률. 월별 상세에서 프로젝트별 배정 근거 확인.</caption>
             <thead><tr><th scope="col">인력 / 주요 기술</th>{periods.map(p => <th key={p.key} scope="col" aria-current={p.key === seoulToday().slice(0, 7) ? 'date' : undefined}>{p.label}</th>)}<th scope="col">다음 여유</th></tr></thead>
@@ -105,8 +124,12 @@ export function StaffingWorkspace({ resources, projects, year, month, children }
                 <th scope="row"><button className="staffing-person" onClick={() => setDetail({ resource, period: periods[0] })}><span className="avatar">{resource.name.slice(0, 2)}</span><span><strong>{resource.name}</strong><small>{resource.skill}</small></span></button></th>
                 {forecast.map(({period,load:l,daily:d}) => {
                   const tone=d.peak>l.capacity?'over':l.unknown||d.unknown?'unknown':l.tentative>0?'tentative':d.peak>=l.capacity*.8&&d.peak>0?'near':'available'
-                  return <td key={period.key}><button className={`staffing-cell ${tone}`} onClick={() => setDetail({ resource, period })} title={`날짜별 최대 ${d.peak}% · 등록 합계 ${l.total}% · 새 근거 확인 ${l.confirmed}% · 예정 ${l.tentative}% · 기존 등록 ${l.legacy}%${l.unknown ? ' · 미확인 있음' : ''}`} aria-label={`${resource.name} ${period.year}년 ${period.month}월 투입 상세`}>
+                  const matching = estimates.filter(e => e.resource_id === resource.id && e.month.slice(0, 7) === period.key)
+                  const denominators = new Set(matching.map(e => Number(e.available_hours)))
+                  const estimate = matching.length && denominators.size === 1 ? estimatePercent(matching.reduce((sum, e) => sum + Number(e.estimated_hours), 0), Number(matching[0].available_hours)) : null
+                  return <td key={period.key}><button className={`staffing-cell ${tone}`} onClick={() => setDetail({ resource, period })} title={`날짜별 최대 ${d.peak}% · 등록 합계 ${l.total}% · 새 근거 확인 ${l.confirmed}% · 예정 ${l.tentative}% · 기존 등록 ${l.legacy}%${l.unknown ? ' · 미확인 있음' : ''}`} aria-label={`${resource.name} ${period.year}년 ${period.month}월 투입 상세${matching.length ? estimate === null ? ' · 추정 기준 확인 필요' : ` · 추정 ${estimate}% ${matching.length}건` : ''}`}>
                     <strong>{l.unknown && d.peak === 0 ? '미입력' : `${d.peak}%`}{l.unknown && <AlertCircle aria-label="미입력 포함" />}</strong><small>{l.lines.length ? `${l.lines.length}개 프로젝트${l.total!==d.peak?` · 합계 ${l.total}%`:''}` : '배정 없음'}</small>
+                    {matching.length > 0 && <span className="staffing-estimate">{estimate === null ? '추정 기준 확인 필요' : `추정 ${estimate}% · ${matching.length}건`}</span>}
                   </button></td>
                 })}
                 <td><span className="staffing-next">{free ? free.label : forecast.some(p => p.load.unknown) ? '확인 필요' : '기간 내 없음'}</span></td>
@@ -115,14 +138,14 @@ export function StaffingWorkspace({ resources, projects, year, month, children }
           </table>
           {!shown.length && <div className="staffing-empty"><Grid2X2 /><p>조건에 맞는 인력이 없습니다.</p>{filter !== 'all' && <button className="secondary" onClick={() => setFilter('all')}>필터 초기화</button>}</div>}
         </div>
-        <p className="muted">셀 숫자는 해당 월의 날짜별 최대 투입률입니다. 상세에서 등록 합계·달력일 평균과 구분해 확인할 수 있습니다.</p>
+        <p className="muted">큰 숫자는 날짜별 최대 배정률이며, 추정은 확인된 업무별 추정시간을 합산한 부분 수치입니다. 누락·중복이 있을 수 있어 실제 총 투입률이 아니며 확정 배정에 더하지 않습니다. 근거는 아래 월별 추정 투입률에서 확인하세요.</p>
       </> : <>
         <div className="staffing-section-head"><div><h2>운영 점검</h2><span>{seoulToday()} 기준</span></div></div>
         <div className="staffing-queue-tabs">{([['unassigned','인력 미배정'],['stale','7일 이상 미갱신'],['unscheduled','기간 확인 필요'],['overdue','후속조치 기한 초과'],['ended','종료일 경과']] as const).map(([key,label]) => <button aria-pressed={queue === key} key={key} onClick={() => setQueue(key)}>{label}<b>{review[key].length}</b></button>)}</div>
         <div className="staffing-queue">{review[queue].map(p => <Link key={p.id} to={`/projects/${p.id}`}><span><strong>{p.customer}</strong><span>{p.name}</span><small>{statusLabels[p.status] ?? p.status} · {p.manager} · 최근 변경 {p.updatedAt}</small></span><ArrowRight /></Link>)}{!review[queue].length && <div className="staffing-empty"><Check /><p>해당하는 프로젝트가 없습니다.</p></div>}</div>
       </>}
     </div>
-    <EstimatedWorkload resources={resources} projects={projects} year={year} month={month} />
+    <EstimatedWorkload resources={resources} projects={projects} year={year} month={month} onSaved={() => setEstimateVersion(v => v + 1)} />
     {detail && <ResourceDetail resource={detail.resource} initialPeriod={detail.period} projects={projects} onClose={closeDetail} onSimulate={period => { setSimulator({ resource: detail.resource, period }); setDetail(null) }} />}
     {simulator && <AllocationSimulation resources={resources} initial={simulator.resource} year={simulator.period.year} month={simulator.period.month} projects={projects} onClose={closeSimulator} />}
   </div>

@@ -4,9 +4,9 @@ import { estimatePercent } from './lib/estimates'
 import type { Project, Resource } from './types'
 
 type Estimate = { id: string; resource_id: string; project_id: string; month: string; estimated_hours: number; available_hours: number; basis: string; source_reference: string }
-type Props = { resources: Resource[]; projects: Project[]; year: number; month: number }
+type Props = { resources: Resource[]; projects: Project[]; year: number; month: number; onSaved?: () => void }
 
-export function EstimatedWorkload({ resources, projects, year, month }: Props) {
+export function EstimatedWorkload({ resources, projects, year, month, onSaved }: Props) {
   const monthKey = `${year}-${String(month).padStart(2, '0')}-01`
   const [rows, setRows] = useState<Estimate[]>([])
   const [error, setError] = useState('')
@@ -32,7 +32,7 @@ export function EstimatedWorkload({ resources, projects, year, month }: Props) {
     const result = await supabase.from('workload_estimates').upsert({ resource_id: resourceId, project_id: projectId, month: monthKey, estimated_hours: h, available_hours: c, basis: basis.trim(), source_reference: source.trim() }, { onConflict: 'resource_id,project_id,month' })
     setSaving(false)
     if (result.error) { setError(`저장하지 못했습니다: ${result.error.message}`); return }
-    setHours(''); setBasis(''); setSource(''); await refresh()
+    setHours(''); setBasis(''); setSource(''); await refresh(); onSaved?.()
   }
   return <section className="estimate-panel" aria-label="월별 추정 투입률">
     <h2>월별 추정 투입률 · {monthKey.slice(0, 7)}</h2>
