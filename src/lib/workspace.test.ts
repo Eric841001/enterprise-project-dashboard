@@ -37,6 +37,14 @@ describe('periods and reporting',()=>{
     const s=monthlyPortfolio([{...p,endDate:null}],2070,1)
     expect(s.dated).toHaveLength(0);expect(s.unscheduled).toHaveLength(1)
   })
+  it('lists dated assignments separately without inventing a project period or duplicating scheduled projects',()=>{
+    const assignment={'검증 담당':[{allocation:0,startDate:'2027-01-10',endDate:'2027-01-31'}]}
+    const items=[{...p,id:'undated',startDate:null,endDate:null,resourceAssignments:assignment},{...p,id:'past',resourceAssignments:assignment},{...p,id:'dated',startDate:'2027-01-01',endDate:'2027-01-31',resourceAssignments:assignment}]
+    const summary=monthlyPortfolio(items,2027,1)
+    expect(summary.assignmentOnly.map(item=>item.id)).toEqual(['undated','past'])
+    expect(summary.dated.map(item=>item.id)).toEqual(['dated'])
+    expect(monthlyPortfolio(items,2027,2).assignmentOnly).toHaveLength(0)
+  })
   it('uses the complete project period ahead of older task windows in project reports',()=>{
     const item={...p,workMonths:[10],workPeriods:[{startDate:'2026-10-01',endDate:'2026-10-31'}]}
     expect(monthlyPortfolio([item],2026,11).dated).toHaveLength(1)
