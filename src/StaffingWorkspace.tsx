@@ -10,7 +10,7 @@ import { EstimatedWorkload } from './EstimatedWorkload'
 import { supabase } from './lib/supabase'
 import { estimatePercent } from './lib/estimates'
 
-type MatrixEstimate = { resource_id: string; month: string; estimated_hours: number; available_hours: number }
+type MatrixEstimate = { resource_id: string; project_id: string; month: string; estimated_hours: number; available_hours: number; basis: string; source_reference: string }
 
 type Period = ReturnType<typeof planningMonths>[number]
 const stateLabels: Record<string, string> = { over: '과할당', unknown: '투입률 확인 필요', tentative: '예정 포함', near: '용량 임박', available: '가용' }
@@ -67,7 +67,7 @@ export function StaffingWorkspace({ resources, projects, year, month, children }
     setEstimateError(false)
     if (!supabase) return () => { active = false }
     const end = planningMonths(year, month)[5].key + '-01'
-    void supabase.from('workload_estimates').select('resource_id,month,estimated_hours,available_hours')
+    void supabase.from('workload_estimates').select('resource_id,project_id,month,estimated_hours,available_hours,basis,source_reference')
       .gte('month', `${year}-${String(month).padStart(2, '0')}-01`).lte('month', end)
       .then(result => { if (active) { setEstimateError(!!result.error); setEstimates(result.error ? [] : (result.data ?? []) as MatrixEstimate[]) } })
     return () => { active = false }
@@ -155,6 +155,17 @@ function ResourceDetail({ resource, initialPeriod, projects, onClose, onSimulate
   resource: Resource; initialPeriod: Period; projects: Project[]; onClose: () => void; onSimulate: (period: Period) => void
 }) {
   const [period, setPeriod] = useState(initialPeriod)
+  const [estimatedLines, setEstimatedLines] = useState<MatrixEstimate[]>([])
+  const [estimatedError, setEstimatedError] = useState(false)
+  useEffect(() => {
+    let active = true
+    setEstimatedLines([]); setEstimatedError(false)
+    if (!supabase) return () => { active = false }
+    void supabase.from('workload_estimates').select('resource_id,project_id,month,estimated_hours,available_hours,basis,source_reference')
+      .eq('resource_id', resource.id).eq('month', `${period.key}-01`)
+      .then(result => { if (active) { setEstimatedError(!!result.error); setEstimatedLines(result.error ? [] : (result.data ?? []) as MatrixEstimate[]) } })
+    return () => { active = false }
+  }, [resource.id, period.key])
   const load = resourceLoad(resource, period.year, period.month, projects)
   const timeline = dailyLoad(resource, projects, period.year, period.month)
   const detailTone = timeline.peak>load.capacity?'over':load.unknown||timeline.unknown?'unknown':load.tentative>0?'tentative':timeline.peak>=load.capacity*.8&&timeline.peak>0?'near':'available'
@@ -182,6 +193,15 @@ function ResourceDetail({ resource, initialPeriod, projects, onClose, onSimulate
           {!line.dates.length && <time>{line.project.startDate ?? '시작일 미정'} - {line.project.endDate ?? '종료일 미정'}</time>}
         </div><strong className={line.unknown ? 'staffing-unknown-text' : ''}>{line.allocation}%{line.unknown && <small>미입력 포함</small>}</strong>
       </div>)}{!load.lines.length && <p className="muted">이달 배정된 프로젝트가 없습니다.</p>}</div>
+      <h3>이달 추정 업무</h3>
+      {estimatedError && <p role="alert">추정 업무를 불러오지 못했습니다.</p>}
+      <div className="staffing-detail-lines">{estimatedLines.map(line => {
+        const project = projects.find(p => p.id === line.project_id)
+        return <div key={line.project_id}><div>
+          {project ? <Link to={`/projects/${project.id}`} onClick={onClose}><strong>{project.customer} · {project.name}</strong><ArrowRight /></Link> : <strong>업무 정보 확인 필요</strong>}
+          <small>추정 {line.estimated_hours}시간 / 기준 {line.available_hours}시간</small><small>{line.basis}</small><small>출처: {line.source_reference}</small>
+        </div><strong>추정 {estimatePercent(Number(line.estimated_hours), Number(line.available_hours))}%</strong></div>
+      })}{!estimatedError && !estimatedLines.length && <p className="muted">이달 등록된 추정 업무가 없습니다.</p>}</div>
       <details className="staffing-history"><summary>프로젝트 이력 <b>{history.length}</b></summary>{history.map(p => <Link key={p.id} to={`/projects/${p.id}`} onClick={onClose}><span>{p.customer} · {p.name}</span><small>{statusLabels[p.status] ?? p.status}</small></Link>)}</details>
     </div>
     <footer><span>배정 기록 기준 · 휴가 미반영</span><button className="primary" onClick={() => onSimulate(period)}><SlidersHorizontal />추가 배정 검토</button></footer>
