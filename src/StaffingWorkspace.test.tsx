@@ -9,6 +9,15 @@ const resources: Resource[]=[{id:'a',name:'검증 인력',role:'Engineer',skill:
 const project: Project={id:'p',customer:'테스트 고객',name:'이전',category:'M365',status:'In Progress',probability:100,startDate:'2026-10-01',endDate:'2026-12-31',progress:30,manager:'검증 인력',resources:['검증 인력'],risk:'Low',scope:'이전',phase:'본 이전',updatedAt:'2026-10-01',resourceAssignments:{'검증 인력':[{allocation:100,startDate:'2026-10-01',endDate:'2026-12-31'}]}}
 function setup(projects=[project]) { render(<MemoryRouter><StaffingWorkspace resources={resources} projects={projects} year={2026} month={11}><p>기존 인력 카드</p></StaffingWorkspace></MemoryRouter>) }
 describe('staffing workflow',()=>{
+  it('distinguishes a registered assignment with an unknown rate from no assignment',()=>{
+    setup([{...project,resourceAssignments:{'검증 인력':[{allocation:0,startDate:'2026-11-01',endDate:'2026-11-30',verification:'unverified'}]}}])
+    const assigned=screen.getByRole('button',{name:/검증 인력 2026년 11월 투입 상세 · 업무 등록 · 투입률 확인 필요/})
+    expect(assigned).toHaveTextContent('업무 등록됨')
+    expect(assigned).toHaveTextContent('투입률 확인 필요')
+    expect(screen.getByRole('button',{name:'검증 인력 2026년 12월 투입 상세'})).toHaveTextContent('배정 없음')
+    fireEvent.click(assigned)
+    expect(within(screen.getByRole('dialog',{name:'검증 인력 · 배정 상세'})).getAllByText('투입률 확인 필요').length).toBeGreaterThan(0)
+  })
   it('opens the chosen month breakdown and restores focus with Escape',()=>{
     setup()
     const button=screen.getByRole('button',{name:'검증 인력 2026년 12월 투입 상세'})
