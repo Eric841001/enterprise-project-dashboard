@@ -68,13 +68,13 @@ import {
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type { Project, Resource, RiskLevel } from "./types";
 import { StaffingWorkspace } from "./StaffingWorkspace";
-import { isOpenProject, resourceLoad, reviewProjects, seoulToday } from "./lib/staffing";
+import { resourceLoad, reviewProjects, seoulToday } from "./lib/staffing";
 import { PortfolioTrends, ProjectEvidence, ProjectHistory } from './OperationsHistory';
 import { dailyLoad } from './lib/timeline';
 import { WorkspaceSearch } from './WorkspaceSearch';
 import { OperationsInbox } from './OperationsInbox';
 import { PeriodNavigator } from './PeriodNavigator';
-import { hasAssignmentInMonth, monthlyPortfolio, operationalInbox, parseMonth, pipelineStatuses } from './lib/workspace';
+import { monthlyPortfolio, operationalInbox, parseMonth, pipelineStatuses } from './lib/workspace';
 
 let projects: Project[] = [];
 let resources: Resource[] = [];
@@ -536,10 +536,10 @@ function Dashboard() {
     ["Confirmed", "Planning", "In Progress", "At Risk", "On Hold"].includes(p.status),
   );
   const high = projects.filter((p) => !['Completed','Cancelled','Archived'].includes(p.status)&&(p.risk === "High"||p.status==='At Risk'));
+  const assigned = resources.filter(resource => active.some(p => p.resources.includes(resource.name) || p.manager === resource.name)).length;
   const now = new Date();
   const dashboardYear = now.getFullYear();
   const dashboardMonth = now.getMonth() + 1;
-  const assigned = resources.filter(resource => projects.some(p => isOpenProject(p) && resourceActiveInMonth(resource.name,p,dashboardMonth,dashboardYear))).length;
   const overallocated = resources.filter((resource) => dailyLoad(resource,projects,dashboardYear,dashboardMonth).peak>resource.capacity);
   const review = reviewProjects(projects);
   const weightedPipeline = projects.filter(p => ["Lead","Qualified","Proposal","Negotiation"].includes(p.status)).reduce((sum,p) => sum + p.probability / 100, 0);
@@ -586,7 +586,7 @@ function Dashboard() {
           note={`가중 프로젝트 ${weightedPipeline.toFixed(1)}건`}
         />
         <Kpi label="고위험" value={high.length} note="즉시 검토 필요" danger />
-        <Kpi label="이번 달 배정 인력" value={assigned} note={`운영·파이프라인 포함 · 등록 기준 ${overallocated.length}명 과부하`} />
+        <Kpi label="할당 리소스" value={assigned} note={`${overallocated.length}명 과부하 · ${resources.length - assigned}명 미배정`} />
       </section>
       <OperationsInbox projects={projects}/>
       <div className="staffing-overview-link"><div><strong>리소스 운영</strong><span>인력 미배정 {review.unassigned.length}건 · 7일 이상 미갱신 {review.stale.length}건</span></div><Link className="secondary" to="/resources"><Users />투입 현황 검토 <ChevronRight /></Link></div>
@@ -1016,7 +1016,7 @@ function Schedule() {
   const currentDate = new Date();
   const currentYear = currentDate.getFullYear();
   const currentMonth = currentDate.getMonth();
-  const projectYears = projects.flatMap((project) => [project.startDate, project.endDate,...Object.values(project.resourceAssignments??{}).flatMap(rows=>rows.flatMap(row=>[row.startDate,row.endDate]))]).filter((date): date is string => Boolean(date)).map((date) => Number(date.slice(0, 4)));
+  const projectYears = projects.flatMap((project) => [project.startDate, project.endDate]).filter((date): date is string => Boolean(date)).map((date) => Number(date.slice(0, 4)));
   const availableYears = Array.from(new Set([currentYear, ...projectYears])).sort((a, b) => a - b);
   const [year, setYear] = useState(currentYear);
   const [prob, setProb] = useState("all");
@@ -1063,7 +1063,6 @@ function Schedule() {
             <i className="bar pipeline" />
             파이프라인
           </span>
-          <span><i className="bar assignment-legend" />담당자 배정만 확인</span>
           <span>
             <i className="current-dot" />
             현재 월
@@ -1097,10 +1096,9 @@ function Schedule() {
                   aria-label={`${p.name} ${i + 1}월`}
                   to={`/projects/${p.id}`}
                   key={i}
-                  className={`month-cell ${year === currentYear && i === currentMonth ? "current" : ""} ${activeInMonth(p, i + 1, year) ? (p.probability === 100 ? "active confirmed" : "active pipeline") : hasAssignmentInMonth(p,year,i+1) ? 'assignment-only' : ''}`}
-                  title={!activeInMonth(p,i+1,year)&&hasAssignmentInMonth(p,year,i+1)?'담당자 배정 기간만 확인됨; 프로젝트 기간과 다를 수 있음':undefined}
+                  className={`month-cell ${year === currentYear && i === currentMonth ? "current" : ""} ${activeInMonth(p, i + 1, year) ? (p.probability === 100 ? "active confirmed" : "active pipeline") : ""}`}
                 >
-                  {(activeInMonth(p, i + 1, year)||hasAssignmentInMonth(p,year,i+1)) && <span />}
+                  {activeInMonth(p, i + 1, year) && <span />}
                 </Link>
               ))}
             </div>
@@ -1306,7 +1304,6 @@ function Reports() {
         </button>
       </article>
       <div className="report-metrics"><div><span>선택 월 운영</span><strong>{summary.open.length}<small>건</small></strong></div><div><span>확정·운영 단계</span><strong>{summary.confirmed.length}<small>건</small></strong></div><div><span>선택 월 파이프라인</span><strong>{summary.pipeline.length}<small>건</small></strong></div><div><span>전체 기간 확인 필요</span><strong>{summary.unscheduled.length}<small>건</small></strong></div></div>
-      {summary.assignmentOnly.length>0 && <section className="panel report-assignment-only"><h3>선택 월 담당자 배정만 확인된 업무 · {summary.assignmentOnly.length}건</h3><p>프로젝트 일정 집계에는 포함하지 않았습니다. 등록된 담당자 배정 기간은 전체 프로젝트 기간과 다를 수 있습니다.</p><ul>{summary.assignmentOnly.map(p=><li key={p.id}><Link to={`/projects/${p.id}`}>{p.customer} · {p.name}</Link></li>)}</ul></section>}
       <section className="report-grid">
         {([
           "월간 포트폴리오",

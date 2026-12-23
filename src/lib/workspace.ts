@@ -28,15 +28,10 @@ export function shiftMonth(key:string,amount:number) {
   return /^(20\d{2}|2100)-/.test(next)?next:p.key
 }
 export const pipelineStatuses=new Set(['Lead','Qualified','Proposal','Negotiation'])
-export function hasAssignmentInMonth(project:Project,year:number,month:number){
-  const key=`${year}-${String(month).padStart(2,'0')}`
-  return Object.values(project.resourceAssignments??{}).some(rows=>rows.some(row=>row.startDate.slice(0,7)<=key&&row.endDate.slice(0,7)>=key))
-}
 export function monthlyPortfolio(projects:Project[],year:number,month:number){
   const dated=projects.filter(p=>p.startDate&&p.endDate
     ?activeInMonth({...p,workPeriods:undefined,workMonths:undefined},month,year)
     :Boolean(p.workPeriods?.length||p.workMonths?.length)&&activeInMonth(p,month,year))
   const open=dated.filter(isOpenProject)
-  const assignmentOnly=projects.filter(p=>!dated.includes(p)&&hasAssignmentInMonth(p,year,month))
-  return {dated,assignmentOnly,open,confirmed:open.filter(p=>!pipelineStatuses.has(p.status)),pipeline:open.filter(p=>pipelineStatuses.has(p.status)),closed:dated.filter(p=>!isOpenProject(p)),unscheduled:projects.filter(p=>isOpenProject(p)&&(!p.startDate||!p.endDate)),high:open.filter(p=>p.risk==='High'||p.status==='At Risk')}
+  return {dated,open,confirmed:open.filter(p=>!pipelineStatuses.has(p.status)),pipeline:open.filter(p=>pipelineStatuses.has(p.status)),closed:dated.filter(p=>!isOpenProject(p)),unscheduled:projects.filter(p=>isOpenProject(p)&&(!p.startDate||!p.endDate)),high:open.filter(p=>p.risk==='High'||p.status==='At Risk')}
 }

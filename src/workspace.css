@@ -52,7 +52,6 @@ body {min-width:0;}
 .period-report-link {margin-left:auto;}.period-report-link svg {width:15px;height:15px;}
 .report-period-bar {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;}
 .report-scope,.report-export-scope {font-size:12px;line-height:1.7;color:var(--muted);}
-.report-assignment-only {padding:18px 22px;margin:0 0 22px;}.report-assignment-only h3{margin:0;font-size:15px}.report-assignment-only p{color:var(--muted);font-size:12px}.report-assignment-only ul{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 0;padding-left:18px;font-size:12px}.report-assignment-only a{color:#258caa;text-decoration:underline}.month-cell.assignment-only span,.timeline-legend .assignment-legend{display:block;width:80%;height:8px;border:1px dashed #2d91aa;border-radius:4px;background:transparent}.timeline-legend .assignment-legend{width:20px}
 .app .report-hero {margin:18px 0;border-left:4px solid var(--workspace-accent);background:linear-gradient(110deg,var(--panel),var(--workspace-accent-soft));}
 .app .report-hero p {font-size:13px;line-height:1.9;}
 .report-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 24px;}
