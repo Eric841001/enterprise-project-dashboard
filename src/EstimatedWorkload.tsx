@@ -35,8 +35,8 @@ export function EstimatedWorkload({ resources, projects, year, month, onSaved }:
     setHours(''); setBasis(''); setSource(''); await refresh(); onSaved?.()
   }
   return <section className="estimate-panel" aria-label="월별 추정 투입률">
-    <h2>월별 추정 투입률 · {monthKey.slice(0, 7)}</h2>
-    <p>메일과 일정에서 추정한 시간 ÷ 같은 달의 기준 근무시간입니다. 확정 배정 및 실제 공수와 별도이며, 누락된 업무가 있을 수 있습니다.</p>
+    <details className="estimate-disclosure"><summary><span><strong>추정 투입률 근거</strong><small>{monthKey.slice(0, 7)} · {rows.length}건</small></span><span>상세 보기</span></summary>
+    <p>확인된 업무의 추정시간을 기준 근무시간으로 나눈 부분 수치입니다. 실제 공수와 다를 수 있으며 업무 간 중복이 있을 수 있습니다.</p>
     {error && <p role="alert">{error}</p>}
     <table><thead><tr><th>인력</th><th>업무</th><th>추정</th><th>시간 / 기준</th><th>산정 근거</th><th>출처</th></tr></thead><tbody>
       {rows.map(row => <tr key={row.id}><td>{resources.find(r => r.id === row.resource_id)?.name ?? '미확인'}</td><td>{projects.find(p => p.id === row.project_id)?.name ?? '미확인'}</td><td>추정 {estimatePercent(row.estimated_hours, row.available_hours)}%</td><td>{row.estimated_hours}시간 / {row.available_hours}시간</td><td>{row.basis}</td><td>{row.source_reference}</td></tr>)}
@@ -50,6 +50,6 @@ export function EstimatedWorkload({ resources, projects, year, month, onSaved }:
       <label>산정 근거<textarea value={basis} onChange={e => setBasis(e.target.value)} required /></label>
       <label>메일·일정 출처<textarea value={source} onChange={e => setSource(e.target.value)} required /></label>
       <button type="submit" disabled={saving}>추정값 저장</button>
-    </form></details>
+    </form></details></details>
   </section>
 }

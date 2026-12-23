@@ -12,8 +12,8 @@ describe('staffing workflow',()=>{
   it('distinguishes a registered assignment with an unknown rate from no assignment',()=>{
     setup([{...project,resourceAssignments:{'검증 인력':[{allocation:0,startDate:'2026-11-01',endDate:'2026-11-30',verification:'unverified'}]}}])
     const assigned=screen.getByRole('button',{name:/검증 인력 2026년 11월 투입 상세 · 업무 등록 · 투입률 확인 필요/})
-    expect(assigned).toHaveTextContent('업무 등록됨')
-    expect(assigned).toHaveTextContent('투입률 확인 필요')
+    expect(assigned).toHaveTextContent('확인 필요')
+    expect(assigned).toHaveTextContent('1개 업무 · 비율 미확인')
     expect(screen.getByRole('button',{name:'검증 인력 2026년 12월 투입 상세'})).toHaveTextContent('배정 없음')
     fireEvent.click(assigned)
     expect(within(screen.getByRole('dialog',{name:'검증 인력 · 배정 상세'})).getAllByText('투입률 확인 필요').length).toBeGreaterThan(0)
